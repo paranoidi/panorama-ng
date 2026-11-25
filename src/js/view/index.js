@@ -376,6 +376,9 @@ async function initView() {
   browser.tabs.onMoved.addListener(tabMoved);
   browser.runtime.onMessage.addListener((message) => {
     if (message.action === 'groupsChanged') queueReload();
+    if (message.action === 'windowRestored') {
+      groups.isStale().then((stale) => { if (stale) queueReload(); });
+    }
   });
   browser.tabs.onAttached.addListener(tabAttached);
   browser.tabs.onDetached.addListener(tabDetached);

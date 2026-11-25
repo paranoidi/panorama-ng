@@ -33,6 +33,12 @@ export async function init() {
   });
 }
 
+// the window's groups were replaced behind this view's back (session restore)
+export async function isStale() {
+  const stored = (await browser.sessions.getWindowValue(windowId, 'groups')) || [];
+  return stored.map((group) => group.id).join() !== groups.map((group) => group.id).join();
+}
+
 export async function create() {
   const newId = await newUid();
   const newName = browser.i18n.getMessage('defaultGroupName');

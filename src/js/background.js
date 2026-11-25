@@ -270,6 +270,8 @@ async function syncWindow(windowId) {
     group = await browser.sessions.getWindowValue(windowId, 'activeGroup');
   }
   await toggleVisibleTabs(group, false, windowId);
+  // an open view still holds the pre-restore groups and would save them over the restored ones
+  browser.runtime.sendMessage({ action: 'windowRestored' }).catch(() => {});
   // restored window brings its own groups; menu was built from the pre-restore ones
   await createMenuList();
 }
