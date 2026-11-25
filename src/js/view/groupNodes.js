@@ -270,6 +270,8 @@ export async function closeGroup(content, group) {
       await removeGroup(group);
 
       forEachTab(async (tab) => {
+        // pinned tabs belong to no group, but keep the id from before pinning
+        if (tab.pinned) return;
         const groupId = await getGroupId(tab.id);
         if (groupId === group.id) {
           browser.tabs.remove(tab.id);
