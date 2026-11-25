@@ -41,6 +41,41 @@ Original Panorama Tab Groups is available as a Firefox Add-on [here](https://add
 
 The default shortcut to switch to panorama view is Ctrl+Alt+P and you can to the next or previous tab group with Alt+W/Alt+Shift+W. Any of these shortcuts can be changed in the add-on preferences tab.
 
+## Development
+
+Commands use [Task](https://taskfile.dev) and nvm's default Node.
+
+To try changes in a throwaway profile with auto-reload (gone once Firefox closes):
+
+```bash
+task run
+```
+
+### Run in regular Firefox until it restarts
+
+No signing or version bump needed. The temporary copy replaces an installed Panorama NG until Firefox quits, and uses your real tab group data.
+
+- `task run:profile` starts Firefox on the `default-release` profile with the add-on loaded. Close Firefox first.
+- Or open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick `src/manifest.json`. **Reload** there picks up code changes.
+
+### Install so it survives restarts
+
+**Firefox Developer Edition** accepts unsigned add-ons:
+
+```bash
+task install:deved
+```
+
+Restart Firefox Developer Edition to load it. After changing the code, run the task and restart again. If the old code still loads, bump `version` in `src/manifest.json` first.
+
+**Regular Firefox** only accepts signed add-ons:
+
+1. Bump `version` in `src/manifest.json`; AMO won't sign the same version twice. A fourth number (`0.9.3.1`) keeps the next release number free.
+2. Fill in the AMO keys in `.env` (see `.env.example`) and run `task sign` for a private, unlisted build.
+3. Open the `.xpi` from `web-ext-artifacts/` in Firefox.
+
+Signing uses up the version number, so `task release` needs a higher one.
+
 ## Contribution
 
 Contributions of all kind are welcome. For example:
