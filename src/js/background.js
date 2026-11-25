@@ -281,6 +281,70 @@ function scheduleSync(windowId) {
   syncTimers[windowId] = setTimeout(() => syncWindow(windowId).catch(console.error), 500);
 }
 
+/** Get a new UID for a group */
+async function newGroupUid(windowId) {
+  const groupIndex = await browser.sessions.getWindowValue(windowId, 'groupIndex');
+
+  const uid = groupIndex || 0;
+  const newGroupIndex = uid + 1;
+
+  await browser.sessions.setWindowValue(windowId, 'groupIndex', newGroupIndex);
+
+  return uid;
+}
+
+/** Create the first group in a window
+ * This handles new windows and, during installation, existing windows
+ * that do not yet have a group */
+async function createGroupInWindow(browserWindow) {
+  if (window.backgroundState.openingBackup) {
+    console.log('Skipping creation of groups since we are opening backup');
+    return;
+  }
+
+  const groupId = await newGroupUid(browserWindow.id);
+
+  const groups = [{
+    id: groupId,
+    name: `${groupId}: ${browser.i18n.getMessage('defaultGroupName')}`,
+    containerId: 'firefox-default',
+    rect: {
+      x: 0, y: 0, w: 0.5, h: 0.5,
+    },
+    lastMoved: (new Date()).getTime(),
+  }];
+
+  await browser.sessions.setWindowValue(browserWindow.id, 'groups', groups);
+  await browser.sessions.setWindowValue(browserWindow.id, 'activeGroup', groupId);
+}
+/** Checks that group is missing before creating new one in window
+ * This makes sure existing/restored windows are not reinitialized.
+ * For example, windows that are restored by user (e.g. Ctrl+Shift+N) will
+ * trigger the onCreated event but still have the existing group data.
+ */
+async function ensureGroupInWindow(browserWindow) {
+  const groups = await browser.sessions.getWindowValue(browserWindow.id, 'groups');
+
+  if (!groups || !groups.length) {
+    console.log(`No groups found for window ${browserWindow.id}!`);
+    await createGroupInWindow(browserWindow);
+  }
+  // restored windows keep their groups; show their real name and count
+  await setActionTitle(browserWindow.id);
+}
+
+const pendingWindows = new Map();
+/** Startup and windows.onCreated can both ask for the same window; share one run
+ * so they don't each create a first group */
+function createGroupInWindowIfMissing(browserWindow) {
+  const { id } = browserWindow;
+  if (!pendingWindows.has(id)) {
+    const run = ensureGroupInWindow(browserWindow).finally(() => pendingWindows.delete(id));
+    pendingWindows.set(id, run);
+  }
+  return pendingWindows.get(id);
+}
+
 /** Callback function which will be called whenever a tab is opened */
 async function tabCreated(tab) {
   if (window.backgroundState.openingBackup) {
@@ -292,7 +356,12 @@ async function tabCreated(tab) {
     // If the tab does not have a group, set its group to the current group
     const tabGroupId = await browser.sessions.getTabValue(tab.id, 'groupId');
     if (tabGroupId === undefined) {
-      const activeGroup = await browser.sessions.getWindowValue(tab.windowId, 'activeGroup');
+      let activeGroup = await browser.sessions.getWindowValue(tab.windowId, 'activeGroup');
+      if (activeGroup === undefined) {
+        // a new window's first tab gets here before the window has its first group
+        await createGroupInWindowIfMissing({ id: tab.windowId });
+        activeGroup = await browser.sessions.getWindowValue(tab.windowId, 'activeGroup');
+      }
 
       await browser.sessions.setTabValue(tab.id, 'groupId', activeGroup);
     } else {
@@ -343,18 +412,6 @@ async function tabActivated(activeInfo) {
   }
 
   await toggleVisibleTabs(activeGroup);
-}
-
-/** Get a new UID for a group */
-async function newGroupUid(windowId) {
-  const groupIndex = await browser.sessions.getWindowValue(windowId, 'groupIndex');
-
-  const uid = groupIndex || 0;
-  const newGroupIndex = uid + 1;
-
-  await browser.sessions.setWindowValue(windowId, 'groupIndex', newGroupIndex);
-
-  return uid;
 }
 
 const MOVED_NOTIFICATION = 'tab-moved';
@@ -430,58 +487,6 @@ async function applyDomainRules(tabId, changeInfo, tab, notify = false) {
   if (notify && !tab.active && group.id !== activeGroup) {
     notifyTabMoved(tab, group).catch(console.error);
   }
-}
-
-/** Create the first group in a window
- * This handles new windows and, during installation, existing windows
- * that do not yet have a group */
-async function createGroupInWindow(browserWindow) {
-  if (window.backgroundState.openingBackup) {
-    console.log('Skipping creation of groups since we are opening backup');
-    return;
-  }
-
-  const groupId = await newGroupUid(browserWindow.id);
-
-  const groups = [{
-    id: groupId,
-    name: `${groupId}: ${browser.i18n.getMessage('defaultGroupName')}`,
-    containerId: 'firefox-default',
-    rect: {
-      x: 0, y: 0, w: 0.5, h: 0.5,
-    },
-    lastMoved: (new Date()).getTime(),
-  }];
-
-  await browser.sessions.setWindowValue(browserWindow.id, 'groups', groups);
-  await browser.sessions.setWindowValue(browserWindow.id, 'activeGroup', groupId);
-}
-/** Checks that group is missing before creating new one in window
- * This makes sure existing/restored windows are not reinitialized.
- * For example, windows that are restored by user (e.g. Ctrl+Shift+N) will
- * trigger the onCreated event but still have the existing group data.
- */
-async function ensureGroupInWindow(browserWindow) {
-  const groups = await browser.sessions.getWindowValue(browserWindow.id, 'groups');
-
-  if (!groups || !groups.length) {
-    console.log(`No groups found for window ${browserWindow.id}!`);
-    await createGroupInWindow(browserWindow);
-  }
-  // restored windows keep their groups; show their real name and count
-  await setActionTitle(browserWindow.id);
-}
-
-const pendingWindows = new Map();
-/** Startup and windows.onCreated can both ask for the same window; share one run
- * so they don't each create a first group */
-function createGroupInWindowIfMissing(browserWindow) {
-  const { id } = browserWindow;
-  if (!pendingWindows.has(id)) {
-    const run = ensureGroupInWindow(browserWindow).finally(() => pendingWindows.delete(id));
-    pendingWindows.set(id, run);
-  }
-  return pendingWindows.get(id);
 }
 
 /** Make sure each window has a group */
