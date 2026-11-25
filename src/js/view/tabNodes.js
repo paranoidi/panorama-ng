@@ -91,14 +91,18 @@ export function updateTabNode(tab) {
   const node = tabNodes[tab.id];
 
   if (node) {
-    node.name.innerHTML = '';
-    node.name.appendChild(document.createTextNode(tab.title));
+    // unloaded tabs without history (e.g. a restored blank tab) have no title;
+    // throwing here would keep the whole view from rendering
+    const title = tab.title ?? '';
 
-    node.inner.title = tab.title;
+    node.name.innerHTML = '';
+    node.name.appendChild(document.createTextNode(title));
+
+    node.inner.title = title;
 
     // every create and title/status update lands here, so new and
     // navigated tabs pick up an active search too
-    node.searchTitle = tab.title.toLowerCase();
+    node.searchTitle = title.toLowerCase();
     node.searchHost = URL.parse(tab.url)?.hostname ?? '';
     applySearch(node);
 
