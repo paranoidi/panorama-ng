@@ -200,6 +200,8 @@ export function resizeGroups(groupId, groupRect) {
 
 export function activateTiling() {
   const numGroups = groups.getLength();
+  // nothing to lay out; the grid maths below divides by zero
+  if (numGroups === 0) return;
 
   // get number of groups per row
   const maxGroups = Math.ceil(Math.sqrt(numGroups));
