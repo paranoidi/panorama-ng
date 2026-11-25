@@ -255,7 +255,10 @@ async function removeGroup(group) {
   relayout();
   // new tabs join the active group; don't leave it pointing at a deleted one
   const [first] = groups.getIds();
-  if (first !== undefined && await groups.getActive() === group.id) {
+  if (first === undefined) {
+    // last group closed: background picks or creates one when the next tab opens
+    await groups.clearActive();
+  } else if (await groups.getActive() === group.id) {
     await groups.setActive(first);
   }
 }

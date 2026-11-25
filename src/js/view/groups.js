@@ -105,6 +105,10 @@ export async function setActive(id) {
   await browser.sessions.setWindowValue(windowId, 'activeGroup', id);
 }
 
+export async function clearActive() {
+  await browser.sessions.removeWindowValue(windowId, 'activeGroup');
+}
+
 export function get(id) {
   const index = getIndex(id);
   if (index === -1) {

@@ -328,6 +328,11 @@ async function ensureGroupInWindow(browserWindow) {
   if (!groups || !groups.length) {
     console.log(`No groups found for window ${browserWindow.id}!`);
     await createGroupInWindow(browserWindow);
+    // a view open in this window (last group was closed) doesn't know the new group
+    browser.runtime.sendMessage({ action: 'groupsChanged' }).catch(() => {});
+  } else if (await browser.sessions.getWindowValue(browserWindow.id, 'activeGroup') === undefined) {
+    // group created by the view after the last one was closed
+    await browser.sessions.setWindowValue(browserWindow.id, 'activeGroup', groups[0].id);
   }
   // restored windows keep their groups; show their real name and count
   await setActionTitle(browserWindow.id);
