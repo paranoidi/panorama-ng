@@ -395,7 +395,8 @@ async function tabActivated(activeInfo) {
   if (tab.pinned) {
     // pinned tabs belong to no group: re-show the window's active group, since
     // leaving the Panorama View tab (group -1) for a pinned one left it hidden
-    await toggleVisibleTabs(await browser.sessions.getWindowValue(tab.windowId, 'activeGroup'));
+    const group = await browser.sessions.getWindowValue(tab.windowId, 'activeGroup');
+    await toggleVisibleTabs(group, false, tab.windowId);
     return;
   }
 
@@ -411,7 +412,8 @@ async function tabActivated(activeInfo) {
     await browser.sessions.setWindowValue(tab.windowId, 'activeGroup', activeGroup);
   }
 
-  await toggleVisibleTabs(activeGroup);
+  // the tab's own window, which isn't necessarily the focused one
+  await toggleVisibleTabs(activeGroup, false, tab.windowId);
 }
 
 const MOVED_NOTIFICATION = 'tab-moved';
@@ -483,7 +485,7 @@ async function applyDomainRules(tabId, changeInfo, tab, notify = false) {
     await browser.sessions.setWindowValue(tab.windowId, 'activeGroup', group.id);
   }
   const activeGroup = await browser.sessions.getWindowValue(tab.windowId, 'activeGroup');
-  await toggleVisibleTabs(activeGroup);
+  await toggleVisibleTabs(activeGroup, false, tab.windowId);
   if (notify && !tab.active && group.id !== activeGroup) {
     notifyTabMoved(tab, group).catch(console.error);
   }
