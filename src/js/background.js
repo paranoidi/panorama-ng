@@ -461,7 +461,7 @@ async function createGroupInWindow(browserWindow) {
  * For example, windows that are restored by user (e.g. Ctrl+Shift+N) will
  * trigger the onCreated event but still have the existing group data.
  */
-async function createGroupInWindowIfMissing(browserWindow) {
+async function ensureGroupInWindow(browserWindow) {
   const groups = await browser.sessions.getWindowValue(browserWindow.id, 'groups');
 
   if (!groups || !groups.length) {
@@ -471,6 +471,19 @@ async function createGroupInWindowIfMissing(browserWindow) {
   // restored windows keep their groups; show their real name and count
   await setActionTitle(browserWindow.id);
 }
+
+const pendingWindows = new Map();
+/** Startup and windows.onCreated can both ask for the same window; share one run
+ * so they don't each create a first group */
+function createGroupInWindowIfMissing(browserWindow) {
+  const { id } = browserWindow;
+  if (!pendingWindows.has(id)) {
+    const run = ensureGroupInWindow(browserWindow).finally(() => pendingWindows.delete(id));
+    pendingWindows.set(id, run);
+  }
+  return pendingWindows.get(id);
+}
+
 /** Make sure each window has a group */
 async function setupWindows() {
   const windows = await browser.windows.getAll({});
@@ -495,7 +508,9 @@ async function salvageGrouplessTabs() {
 
   await Promise.all(tabs.map(async (tab) => {
     const groupId = await browser.sessions.getTabValue(tab.id, 'groupId');
-    const { groups, activeGroup } = windows[tab.windowId];
+    const { groups, activeGroup } = windows[tab.windowId] || {};
+    // window opened meanwhile, its first group is still being created
+    if (activeGroup === undefined) return;
 
     if (groupId !== -1 && !groups.some((group) => group.id === groupId)) {
       await browser.sessions.setTabValue(tab.id, 'groupId', activeGroup);
@@ -506,6 +521,9 @@ async function salvageGrouplessTabs() {
 async function init() {
   console.log('Initializing Panorama Tab View');
 
+  // before setupWindows, or a window opened during startup never gets a group
+  browser.windows.onCreated.addListener(createGroupInWindowIfMissing);
+
   await setupWindows();
   await salvageGrouplessTabs();
   await createMenuList();
@@ -514,7 +532,6 @@ async function init() {
 
   browser.browserAction.onClicked.addListener(toggleView);
   browser.commands.onCommand.addListener(triggerCommand);
-  browser.windows.onCreated.addListener(createGroupInWindowIfMissing);
   browser.tabs.onCreated.addListener(tabCreated);
   browser.tabs.onAttached.addListener(tabAttached);
   browser.tabs.onDetached.addListener(tabDetached);
