@@ -539,8 +539,9 @@ async function salvageGrouplessTabs() {
 async function init() {
   console.log('Initializing Panorama Tab View');
 
-  // before setupWindows, or a window opened during startup never gets a group
+  // before setup, or windows and tabs opened during startup never get a group
   browser.windows.onCreated.addListener(createGroupInWindowIfMissing);
+  browser.tabs.onCreated.addListener(tabCreated);
 
   await setupWindows();
   await salvageGrouplessTabs();
@@ -550,7 +551,6 @@ async function init() {
 
   browser.browserAction.onClicked.addListener(toggleView);
   browser.commands.onCommand.addListener(triggerCommand);
-  browser.tabs.onCreated.addListener(tabCreated);
   browser.tabs.onAttached.addListener(tabAttached);
   browser.tabs.onDetached.addListener(tabDetached);
   browser.tabs.onActivated.addListener(tabActivated);
