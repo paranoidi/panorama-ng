@@ -259,11 +259,74 @@ async function toggleView() {
   }
 }
 
+// group list writers run one at a time, so they don't overwrite each other's changes
+let groupsQueue = Promise.resolve();
+
+/** Make every tab reachable: tabs without a group join the active group, and groups
+ * that tabs still refer to but the window has lost are recreated, keeping the grouping */
+async function salvageTabs(windowId) {
+  const groups = await browser.sessions.getWindowValue(windowId, 'groups') || [];
+  const activeGroup = await browser.sessions.getWindowValue(windowId, 'activeGroup');
+  // the window's first group is still being created
+  if (activeGroup === undefined) return;
+
+  const groupless = [];
+  const lost = new Set();
+  const tabs = await browser.tabs.query({ windowId });
+  await Promise.all(tabs.map(async (tab) => {
+    try {
+      const groupId = await browser.sessions.getTabValue(tab.id, 'groupId');
+      if (groupId === -1 || groups.some((group) => group.id === groupId)) return;
+      // pinned tabs belong to no group, their id alone is no reason to bring one back
+      if (tab.pinned || !Number.isInteger(groupId)) {
+        groupless.push(tab.id);
+      } else {
+        lost.add(groupId);
+      }
+    } catch {
+      // The tab has probably been closed, this should be safe to ignore
+    }
+  }));
+
+  const recovered = [...lost].sort((a, b) => a - b).map((id, i) => ({
+    id,
+    name: browser.i18n.getMessage('recoveredGroupName', String(id)),
+    containerId: 'firefox-default',
+    // ponytail: 5x5 grid, starts over the first ones after that; tiling lays them out anyway
+    rect: {
+      x: (i % 5) / 5, y: (Math.floor(i / 5) % 5) / 5, w: 0.2, h: 0.2,
+    },
+    lastMoved: Date.now(),
+  }));
+  const allGroups = [...groups, ...recovered];
+  if (allGroups.length === 0) return;
+
+  if (recovered.length > 0) {
+    console.log(`Recovering ${recovered.length} lost groups in window ${windowId}`);
+    await browser.sessions.setWindowValue(windowId, 'groups', allGroups);
+    // new groups must not reuse a recovered id
+    const groupIndex = await browser.sessions.getWindowValue(windowId, 'groupIndex') || 0;
+    const nextIndex = Math.max(groupIndex, ...allGroups.map((group) => group.id + 1));
+    await browser.sessions.setWindowValue(windowId, 'groupIndex', nextIndex);
+  }
+
+  const target = allGroups.some((group) => group.id === activeGroup)
+    ? activeGroup : allGroups[0].id;
+  if (target !== activeGroup) {
+    await browser.sessions.setWindowValue(windowId, 'activeGroup', target);
+  }
+  await Promise.all(groupless.map(
+    (tabId) => browser.sessions.setTabValue(tabId, 'groupId', target).catch(() => {}),
+  ));
+}
+
 /** Re-apply shown/hidden tabs from the window's state.
  * Restoring a session (e.g. History > Restore Previous Session) brings tabs back with
  * their old hidden flags and often selects a pinned tab, which tabActivated ignores,
  * leaving every grouped tab hidden. */
 async function syncWindow(windowId) {
+  groupsQueue = groupsQueue.then(() => salvageTabs(windowId)).catch(console.error);
+  await groupsQueue;
   const [tab] = await browser.tabs.query({ active: true, windowId });
   let group = tab.pinned ? undefined : await browser.sessions.getTabValue(tab.id, 'groupId');
   if (group === undefined) {
@@ -507,40 +570,10 @@ async function setupWindows() {
   ));
 }
 
-/** Put any tabs that do not have a group into the active group */
-async function salvageGrouplessTabs() {
-  // make array of all groups for quick look-up
-  const windows = {};
-  const tWindows = await browser.windows.getAll({});
-
-  await Promise.all(tWindows.map(async (window) => {
-    try {
-      windows[window.id] = {
-        groups: await browser.sessions.getWindowValue(window.id, 'groups') || [],
-        activeGroup: await browser.sessions.getWindowValue(window.id, 'activeGroup'),
-      };
-    } catch {
-      // The window has probably been closed, this should be safe to ignore
-    }
-  }));
-
-  // check all tabs
-  const tabs = await browser.tabs.query({});
-
-  await Promise.all(tabs.map(async (tab) => {
-    const { groups, activeGroup } = windows[tab.windowId] || {};
-    // window opened meanwhile, its first group is still being created
-    if (activeGroup === undefined) return;
-
-    try {
-      const groupId = await browser.sessions.getTabValue(tab.id, 'groupId');
-      if (groupId !== -1 && !groups.some((group) => group.id === groupId)) {
-        await browser.sessions.setTabValue(tab.id, 'groupId', activeGroup);
-      }
-    } catch {
-      // The tab has probably been closed, this should be safe to ignore
-    }
-  }));
+async function salvageAllTabs() {
+  const windows = await browser.windows.getAll({});
+  // a window may close meanwhile; that must not stop the others or init
+  await Promise.all(windows.map(({ id }) => salvageTabs(id).catch(console.error)));
 }
 
 async function init() {
@@ -551,7 +584,8 @@ async function init() {
   browser.tabs.onCreated.addListener(tabCreated);
 
   await setupWindows();
-  await salvageGrouplessTabs();
+  groupsQueue = groupsQueue.then(salvageAllTabs).catch(console.error);
+  await groupsQueue;
   await createMenuList();
 
   console.log('Finished setup');
@@ -561,17 +595,16 @@ async function init() {
   browser.tabs.onAttached.addListener(tabAttached);
   browser.tabs.onDetached.addListener(tabDetached);
   browser.tabs.onActivated.addListener(tabActivated);
-  // serialized so two tabs loading the same new domain don't both create its group
-  let domainRulesQueue = Promise.resolve();
+  // queued so two tabs loading the same new domain don't both create its group
   browser.tabs.onUpdated.addListener((...args) => {
-    domainRulesQueue = domainRulesQueue
+    groupsQueue = groupsQueue
       .then(() => applyDomainRules(...args, true))
       .catch(console.error);
   }, { properties: ['url'] });
   // rules changed: re-evaluate every open tab against them right away
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== 'sync' || !changes.domainRules) return;
-    domainRulesQueue = domainRulesQueue.then(async () => {
+    groupsQueue = groupsQueue.then(async () => {
       const tabs = await browser.tabs.query({});
       // sequential, same reason as above
       await tabs.reduce(

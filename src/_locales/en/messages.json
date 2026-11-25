@@ -17,6 +17,10 @@
     "settingsButton": {
         "message": "Settings"
     },
+    "recoveredGroupName": {
+        "message": "Recovered $ID$",
+        "placeholders": { "id": { "content": "$1" } }
+    },
     "defaultGroupName": {
         "message": "Unnamed group"
     },
