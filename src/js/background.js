@@ -494,7 +494,10 @@ async function applyDomainRules(tabId, changeInfo, tab, notify = false) {
 /** Make sure each window has a group */
 async function setupWindows() {
   const windows = await browser.windows.getAll({});
-  await Promise.all(windows.map(createGroupInWindowIfMissing));
+  // a window may close meanwhile; that must not stop the others or init
+  await Promise.all(windows.map(
+    (browserWindow) => createGroupInWindowIfMissing(browserWindow).catch(console.error),
+  ));
 }
 
 /** Put any tabs that do not have a group into the active group */
@@ -504,23 +507,31 @@ async function salvageGrouplessTabs() {
   const tWindows = await browser.windows.getAll({});
 
   await Promise.all(tWindows.map(async (window) => {
-    windows[window.id] = {
-      groups: await browser.sessions.getWindowValue(window.id, 'groups') || [],
-      activeGroup: await browser.sessions.getWindowValue(window.id, 'activeGroup'),
-    };
+    try {
+      windows[window.id] = {
+        groups: await browser.sessions.getWindowValue(window.id, 'groups') || [],
+        activeGroup: await browser.sessions.getWindowValue(window.id, 'activeGroup'),
+      };
+    } catch {
+      // The window has probably been closed, this should be safe to ignore
+    }
   }));
 
   // check all tabs
   const tabs = await browser.tabs.query({});
 
   await Promise.all(tabs.map(async (tab) => {
-    const groupId = await browser.sessions.getTabValue(tab.id, 'groupId');
     const { groups, activeGroup } = windows[tab.windowId] || {};
     // window opened meanwhile, its first group is still being created
     if (activeGroup === undefined) return;
 
-    if (groupId !== -1 && !groups.some((group) => group.id === groupId)) {
-      await browser.sessions.setTabValue(tab.id, 'groupId', activeGroup);
+    try {
+      const groupId = await browser.sessions.getTabValue(tab.id, 'groupId');
+      if (groupId !== -1 && !groups.some((group) => group.id === groupId)) {
+        await browser.sessions.setTabValue(tab.id, 'groupId', activeGroup);
+      }
+    } catch {
+      // The tab has probably been closed, this should be safe to ignore
     }
   }));
 }
