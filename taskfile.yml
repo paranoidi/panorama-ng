@@ -22,10 +22,12 @@ tasks:
       - '{{.NODE}} npx web-ext run -s src'
 
   run:profile:
-    desc: Run extension in your real Firefox profile (shares real tab group data!)
+    desc: Run extension in a throwaway copy of your real Firefox profile
     deps: [setup]
     cmds:
-      - '{{.NODE}} npx web-ext run -s src --firefox-profile=default-release --keep-profile-changes'
+      # never --keep-profile-changes: web-ext then leaves a user.js with automation prefs in the real
+      # profile (no session restore, Safe Browsing or add-on updates), re-applied on every start
+      - '{{.NODE}} npx web-ext run -s src --firefox-profile=default-release'
 
   lint:
     desc: Run eslint and web-ext lint

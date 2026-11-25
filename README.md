@@ -53,10 +53,10 @@ task run
 
 ### Run in regular Firefox until it restarts
 
-No signing or version bump needed. The temporary copy replaces an installed Panorama NG until Firefox quits, and uses your real tab group data.
+No signing or version bump needed.
 
-- `task run:profile` starts Firefox on the `default-release` profile with the add-on loaded. Close Firefox first.
-- Or open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick `src/manifest.json`. **Reload** there picks up code changes.
+- Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick `src/manifest.json`. **Reload** there picks up code changes. It replaces an installed Panorama NG until Firefox quits, and uses your real tab group data.
+- `task run:profile` runs the add-on in a throwaway copy of the `default-release` profile; nothing is kept. Don't add `--keep-profile-changes`: web-ext would leave automation settings in the real profile's `user.js`, which turn off session restore, Safe Browsing and add-on updates.
 
 ### Install so it survives restarts
 
