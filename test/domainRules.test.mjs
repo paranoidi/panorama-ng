@@ -27,3 +27,17 @@ assert.equal(groupColor(ruleGroups, 'reddit'), GROUP_COLORS.red);
 assert.equal(groupColor(ruleGroups, 'plain'), undefined);
 assert.equal(groupColor(ruleGroups, 'nope'), undefined);
 assert.ok(sameName(' Reddit ', 'reddit'));
+
+// path patterns: checked before a broader host rule, first match wins
+const pathRules = [
+  { pattern: '*.github.com/Flexget/*', group: 'flexget' },
+  { pattern: '*.github.*', group: 'github' },
+];
+assert.equal(matchDomainRule(pathRules, 'github.com', '/Flexget/Flexget'), 'flexget');
+assert.equal(matchDomainRule(pathRules, 'github.com', '/flexget/flexget/issues'), 'flexget');
+assert.equal(matchDomainRule(pathRules, 'gist.github.com', '/Flexget/x'), 'flexget');
+assert.equal(matchDomainRule(pathRules, 'github.com', '/torvalds/linux'), 'github');
+assert.equal(matchDomainRule(pathRules, 'github.com', '/Flexget'), 'github'); // needs the trailing /
+assert.equal(matchDomainRule(pathRules, 'github.io'), 'github');
+assert.equal(matchDomainRule(pathRules, 'notgithub.com', '/Flexget/x'), undefined);
+assert.equal(matchDomainRule([{ pattern: 'example.com/docs', group: 'd' }], 'example.com', '/docs'), 'd');

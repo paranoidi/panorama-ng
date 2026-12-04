@@ -157,7 +157,7 @@
         "message": "Domain rules"
     },
     "domainRulesHelp": {
-        "message": "Checked top to bottom; the first matching rule wins (drag ☰ to reorder). \"*\" matches anything (e.g. \"192.168.*\"); \"*.example.com\" also matches example.com. The group is created if missing."
+        "message": "Checked top to bottom; the first matching rule wins (drag ☰ to reorder). \"*\" matches anything (e.g. \"192.168.*\"); \"*.example.com\" also matches example.com. Add a path to match only part of a site, e.g. \"*.github.com/flexget/*\". The group is created if missing."
     },
     "domainRulesDomain": {
         "message": "Domain"

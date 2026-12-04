@@ -516,12 +516,13 @@ browser.notifications.onClicked.addListener(async (id) => {
 async function applyDomainRules(tabId, changeInfo, tab, notify = false) {
   if (tab.pinned) return;
   let hostname;
+  let pathname;
   try {
-    ({ hostname } = new URL(changeInfo.url));
+    ({ hostname, pathname } = new URL(changeInfo.url));
   } catch {
     return;
   }
-  const groupName = matchDomainRule((await loadOptions()).domainRules, hostname);
+  const groupName = matchDomainRule((await loadOptions()).domainRules, hostname, pathname);
   if (!groupName) return;
 
   const currentGroup = await browser.sessions.getTabValue(tabId, 'groupId');

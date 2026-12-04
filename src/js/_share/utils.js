@@ -85,21 +85,24 @@ export function formatByteSize(bytes) {
   return `${(bytes / 1073741824).toFixed(3)} GiB`;
 }
 
-/** First rule's group whose pattern matches; "*.x.com" matches x.com and its subdomains */
-export function matchDomainRule(rules, hostname) {
+/**
+ * First rule's group whose pattern matches. '*' matches anything; a leading "*." also matches
+ * no subdomain ("*.x.com" matches x.com). Patterns with a '/' match host + path
+ * ("*.github.com/flexget/*"), others the host only. Case-insensitive.
+ */
+export function matchDomainRule(rules, hostname, pathname = '/') {
+  const host = hostname.toLowerCase();
+  const hostAndPath = `${host}${pathname.toLowerCase()}`;
   const rule = rules.find(({ pattern, group }) => {
     if (!pattern || !group) return false;
     const p = pattern.trim().toLowerCase();
-    if (p.startsWith('*.') && !p.slice(2).includes('*')) {
-      const base = p.slice(2);
-      return hostname === base || hostname.endsWith(`.${base}`);
-    }
-    if (p.includes('*')) {
-      // other wildcards: '*' matches anything, e.g. 192.168.* or *.example.*
-      const re = p.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
-      return new RegExp(`^${re}$`).test(hostname);
-    }
-    return hostname === p;
+    const anySubdomain = p.startsWith('*.');
+    const re = (anySubdomain ? p.slice(2) : p).split('*')
+      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      .join('.*');
+    // ponytail: a regex per rule per check; cache compiled patterns if rule lists get long
+    return new RegExp(`^${anySubdomain ? '(?:[^/]*\\.)?' : ''}${re}$`)
+      .test(p.includes('/') ? hostAndPath : host);
   });
   return rule && rule.group.trim();
 }
