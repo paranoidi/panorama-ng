@@ -116,9 +116,13 @@ export const GROUP_COLORS = {
   pink: 'rgba(255, 45, 85, 0.15)',
 };
 
-/** Tint of the rule group with this name (case-insensitive), if it has one */
+/** Group names match case-insensitively, ignoring surrounding spaces */
+export function sameName(a, b) {
+  return (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+}
+
+/** Tint of the rule group with this name, if it has one */
 export function groupColor(ruleGroups, name) {
-  const lower = (name || '').trim().toLowerCase();
-  const group = ruleGroups.find((g) => g.name.toLowerCase() === lower);
+  const group = ruleGroups.find((g) => sameName(g.name, name));
   return group && GROUP_COLORS[group.color];
 }

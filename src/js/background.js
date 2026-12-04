@@ -1,5 +1,5 @@
 import { loadOptions } from './_share/options.js';
-import { matchDomainRule } from './_share/utils.js';
+import { matchDomainRule, sameName } from './_share/utils.js';
 
 window.backgroundState = {
   openingView: false,
@@ -528,7 +528,7 @@ async function applyDomainRules(tabId, changeInfo, tab, notify = false) {
   if (currentGroup === -1) return;
 
   const groups = await browser.sessions.getWindowValue(tab.windowId, 'groups');
-  let group = groups.find((g) => g.name.toLowerCase() === groupName.toLowerCase());
+  let group = groups.find((g) => sameName(g.name, groupName));
   if (!group) {
     const id = await newGroupUid(tab.windowId);
     // ponytail: placed top-left; the view's tiling/resize sorts out the layout
@@ -601,6 +601,29 @@ async function init() {
       .then(() => applyDomainRules(...args, true))
       .catch(console.error);
   }, { properties: ['url'] });
+  // rule groups renamed in the view's rules dialog: rename the open ones in every window.
+  // Queued, so it lands before the re-evaluation the saved rules trigger
+  browser.runtime.onMessage.addListener((message) => {
+    if (message.action !== 'renameGroups') return undefined;
+    groupsQueue = groupsQueue.then(async () => {
+      const windows = await browser.windows.getAll();
+      await Promise.all(windows.map(async ({ id }) => {
+        const groups = await browser.sessions.getWindowValue(id, 'groups');
+        let changed = false;
+        (groups || []).forEach((group) => {
+          const rename = message.renames.find(([from]) => sameName(from, group.name));
+          if (rename) {
+            [, group.name] = rename;
+            changed = true;
+          }
+        });
+        if (changed) await browser.sessions.setWindowValue(id, 'groups', groups);
+      }));
+      await createMenuList();
+      browser.runtime.sendMessage({ action: 'groupsChanged' }).catch(() => {});
+    }).catch(console.error);
+    return groupsQueue; // the dialog waits for this before saving the rules
+  });
   // rules changed: re-evaluate every open tab against them right away
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== 'sync' || !changes.domainRules) return;

@@ -1,5 +1,7 @@
 import assert from 'node:assert';
-import { matchDomainRule, groupColor, GROUP_COLORS } from '../src/js/_share/utils.js'; // eslint-disable-line import/extensions
+import {
+  matchDomainRule, groupColor, sameName, GROUP_COLORS,
+} from '../src/js/_share/utils.js'; // eslint-disable-line import/extensions
 
 const rules = [
   { pattern: '*.reddit.com', group: 'reddit' },
@@ -24,3 +26,4 @@ const ruleGroups = [{ name: 'Reddit', color: 'red' }, { name: 'plain', color: ''
 assert.equal(groupColor(ruleGroups, 'reddit'), GROUP_COLORS.red);
 assert.equal(groupColor(ruleGroups, 'plain'), undefined);
 assert.equal(groupColor(ruleGroups, 'nope'), undefined);
+assert.ok(sameName(' Reddit ', 'reddit'));
