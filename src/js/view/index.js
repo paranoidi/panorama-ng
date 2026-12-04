@@ -3,7 +3,7 @@ import {
   tabMoved, groupDragOver, outsideDrop, createDragIndicator, createNewGroupDrop,
 } from './drag.js';
 import {
-  initGroupNodes, makeGroupNode,
+  groupNodes, initGroupNodes, makeGroupNode, setRuleGroups,
   fillGroupNodes, insertTab, resizeGroups, raiseGroup, updateGroupFit, relayout,
 } from './groupNodes.js';
 import {
@@ -12,7 +12,7 @@ import {
 } from './tabNodes.js';
 import * as groups from './groups.js';
 import { loadOptions } from '../_share/options.js';
-import { newElement } from '../_share/utils.js';
+import { newElement, groupColor, GROUP_COLORS } from '../_share/utils.js';
 
 const view = {
   windowId: -1,
@@ -229,6 +229,7 @@ async function initView() {
   // init Nodes
   await initTabNodes(view.tabId);
   await initGroupNodes(view.groupsNode);
+  setRuleGroups((await loadOptions()).ruleGroups);
 
   // restore the window's saved layout (free-form if never chosen)
   const layoutMode = await browser.sessions.getWindowValue(view.windowId, 'layoutMode');
@@ -257,70 +258,243 @@ async function initView() {
     setLayoutMode('tiling');
   }, false);
 
-  // Domain -> group rules editor
+  // Domain -> group rules editor: groups (name + colour) are defined first, rules pick one;
+  // rule order is match priority and is changed by dragging the ☰ handle
   const rulesDialog = document.getElementById('domainRulesDialog');
-  const rulesBody = rulesDialog.querySelector('tbody');
+  const groupsBody = document.querySelector('#ruleGroupsTable tbody');
+  const rulesBody = document.querySelector('#domainRulesTable tbody');
   const i18n = (key) => browser.i18n.getMessage(key);
   document.getElementById('domainRulesButton').title = i18n('domainRulesButton');
   document.getElementById('domainRulesHelp').textContent = i18n('domainRulesHelp');
   rulesDialog.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = i18n(el.dataset.i18n); });
 
-  const byGroup = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+  const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const readGroups = () => [...groupsBody.querySelectorAll('tr[data-name]')]
+    .map((row) => ({ name: row.dataset.name, color: row.querySelector('.group-color').value }));
+  const iconButton = (title, content) => newElement('button', { type: 'button', title: i18n(title), content });
 
-  // Row with pattern/group inputs and a Delete (or, for the trailing row, Add) button
-  const ruleRow = ({ pattern = '', group = '' } = {}, isNew = false) => {
-    const button = newElement('button', {
-      type: 'button',
-      class: isNew ? 'rule-add' : 'rule-delete',
-      title: i18n(isNew ? 'domainRulesAdd' : 'domainRulesDelete'),
-      content: isNew ? '＋' : '🗑',
+  // tint group and rule rows with their group's colour
+  const paint = () => {
+    const list = readGroups();
+    groupsBody.querySelectorAll('tr[data-name]').forEach((row) => {
+      row.style.backgroundColor = groupColor(list, row.dataset.name) || '';
     });
-    const row = newElement('tr', {}, [
-      newElement('td', {}, [newElement('input', { class: 'rule-pattern', placeholder: '*.reddit.com' })]),
-      newElement('td', {}, [newElement('input', { class: 'rule-group', placeholder: 'reddit', list: 'domainRulesGroupNames' })]),
-      newElement('td', {}, [button]),
+    rulesBody.querySelectorAll('tr.rule').forEach((row) => {
+      row.style.backgroundColor = groupColor(list, row.querySelector('.rule-group').value) || '';
+    });
+  };
+
+  const fillGroupSelect = (select, value = select.value) => {
+    const options = readGroups().map(({ name }) => newElement('option', { value: name, content: name }));
+    select.replaceChildren(...options);
+    if (value) select.value = value;
+  };
+  const refreshGroupSelects = () => rulesBody.querySelectorAll('.rule-group').forEach((s) => fillGroupSelect(s));
+
+  const groupRow = ({ name, color = '' }) => {
+    const colorSelect = newElement('select', { class: 'group-color' }, [
+      newElement('option', { value: '', content: i18n('domainRulesNoColor') }),
+      ...Object.entries(GROUP_COLORS).map(([key, rgba]) => newElement('option', {
+        value: key, content: i18n(`groupColor_${key}`), style: `background-color: ${rgba}`,
+      })),
     ]);
-    row.querySelector('.rule-pattern').value = pattern;
-    row.querySelector('.rule-group').value = group;
+    colorSelect.value = color in GROUP_COLORS ? color : '';
+    colorSelect.addEventListener('change', paint);
+    const del = iconButton('domainRulesDelete', '🗑');
+    const nameInput = newElement('input', {});
+    nameInput.value = name;
+    // data-original: the name before this edit, to rename the open groups on save
+    const row = newElement('tr', { data_name: name, data_original: name }, [
+      newElement('td', {}, [nameInput]),
+      newElement('td', {}, [colorSelect]),
+      newElement('td', {}, [del]),
+    ]);
+    // rename: rules using the old name follow; empty or taken names are refused
+    nameInput.addEventListener('change', () => {
+      const oldName = row.dataset.name;
+      const newName = nameInput.value.trim();
+      const taken = readGroups().some((g) => g.name !== oldName && sameName(g.name, newName));
+      if (!newName || taken) {
+        nameInput.value = oldName;
+        return;
+      }
+      nameInput.value = newName;
+      row.dataset.name = newName;
+      rulesBody.querySelectorAll('.rule-group').forEach((select) => {
+        fillGroupSelect(select, select.value === oldName ? newName : select.value);
+      });
+      paint();
+    });
+    nameInput.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault(); // commit the rename instead of saving and closing the dialog
+      nameInput.blur();
+    });
+    // its rules go too; Cancel brings both back
+    del.addEventListener('click', () => {
+      row.remove();
+      rulesBody.querySelectorAll('tr.rule').forEach((r) => {
+        if (r.querySelector('.rule-group').value === row.dataset.name) r.remove();
+      });
+      refreshGroupSelects();
+      paint();
+    });
+    return row;
+  };
+
+  const groupAddRow = () => {
+    const input = newElement('input', { placeholder: 'reddit' });
+    const add = iconButton('domainRulesAdd', '＋');
+    const row = newElement('tr', {}, [
+      newElement('td', {}, [input]), newElement('td', {}), newElement('td', {}, [add]),
+    ]);
+    const addGroup = () => {
+      const name = input.value.trim();
+      if (!name || readGroups().some((g) => sameName(g.name, name))) return;
+      row.before(groupRow({ name }));
+      input.value = '';
+      refreshGroupSelects();
+      paint();
+      input.focus();
+    };
+    add.addEventListener('click', addGroup);
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault(); // Enter would submit the form, i.e. save and close
+      addGroup();
+    });
+    return row;
+  };
+
+  let draggedRule = null;
+
+  // Rule row: pattern, group dropdown, Delete (trailing row: Add) button, drag handle
+  const ruleRow = ({ pattern = '', group = '' } = {}, isNew = false) => {
+    const input = newElement('input', { class: 'rule-pattern', placeholder: '*.reddit.com' });
+    input.value = pattern;
+    const select = newElement('select', { class: 'rule-group' });
+    fillGroupSelect(select, group);
+    select.addEventListener('change', paint);
+    const button = iconButton(isNew ? 'domainRulesAdd' : 'domainRulesDelete', isNew ? '＋' : '🗑');
+    const handle = isNew
+      ? newElement('td', {})
+      : newElement('td', { class: 'rule-handle', title: i18n('domainRulesDrag'), content: '☰' });
+    const row = newElement('tr', { class: isNew ? 'rule-new' : 'rule' }, [
+      newElement('td', {}, [input]),
+      newElement('td', {}, [select]),
+      newElement('td', {}, [button]),
+      handle,
+    ]);
+    if (!isNew) {
+      // only draggable from the handle, so the input keeps text selection
+      handle.addEventListener('mousedown', () => { row.draggable = true; });
+      handle.addEventListener('mouseup', () => { row.draggable = false; });
+      row.addEventListener('dragstart', (e) => {
+        draggedRule = row;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', '');
+        row.classList.add('dragging');
+      });
+      row.addEventListener('dragend', () => {
+        draggedRule = null;
+        row.draggable = false;
+        row.classList.remove('dragging');
+      });
+    }
     button.addEventListener('click', () => {
       if (!isNew) {
         row.remove();
         return;
       }
-      const [p, g] = row.querySelectorAll('input');
-      if (!p.value.trim() || !g.value.trim()) return;
-      // insert after the last rule with the same or an earlier group name
-      const next = [...rulesBody.querySelectorAll('.rule-group')]
-        .find((input) => input !== g && byGroup(input.value, g.value) > 0);
-      (next ? next.closest('tr') : row).before(ruleRow({ pattern: p.value, group: g.value }));
-      p.value = '';
-      g.value = '';
-      p.focus();
+      if (!input.value.trim() || !select.value) return;
+      row.before(ruleRow({ pattern: input.value, group: select.value }));
+      input.value = '';
+      input.focus();
+      paint();
     });
     return row;
   };
 
+  rulesBody.addEventListener('dragover', (e) => {
+    if (!draggedRule) return;
+    e.preventDefault();
+    const target = e.target.closest('tr.rule');
+    if (!target || target === draggedRule) return;
+    const { top, height } = target.getBoundingClientRect();
+    target[e.clientY < top + height / 2 ? 'before' : 'after'](draggedRule);
+  });
+  rulesBody.addEventListener('drop', (e) => { if (draggedRule) e.preventDefault(); });
+
   document.getElementById('domainRulesButton').addEventListener('click', async () => {
-    const { domainRules } = await loadOptions();
-    // ponytail: saving persists this order, so first-match priority follows group name
-    const sorted = [...domainRules]
-      .sort((a, b) => byGroup(a.group, b.group));
-    rulesBody.replaceChildren(...sorted.map((rule) => ruleRow(rule)), ruleRow({}, true));
-    const groupNames = [];
-    groups.forEach((group) => groupNames.push(newElement('option', { value: group.name })));
-    document.getElementById('domainRulesGroupNames').replaceChildren(...groupNames);
+    const { domainRules, ruleGroups } = await loadOptions();
+    // groups named only by rules (rules made before groups existed) join the group list
+    const known = [...ruleGroups];
+    const canonical = (name) => {
+      const trimmed = name.trim();
+      let found = known.find((g) => sameName(g.name, trimmed));
+      if (!found) {
+        found = { name: trimmed, color: '' };
+        known.push(found);
+      }
+      return found.name;
+    };
+    const rules = domainRules
+      .filter((rule) => rule.pattern && rule.group && rule.group.trim())
+      .map((rule) => ({ pattern: rule.pattern, group: canonical(rule.group) }));
+    groupsBody.replaceChildren(...known.map((g) => groupRow(g)), groupAddRow());
+    rulesBody.replaceChildren(...rules.map((rule) => ruleRow(rule)), ruleRow({}, true));
+    paint();
     rulesDialog.showModal();
   }, false);
-  rulesDialog.addEventListener('close', () => {
+  // Groups renamed in the dialog: rename same-named groups in every window, so rules keep
+  // matching them instead of creating new ones
+  const renameOpenGroups = async () => {
+    const renames = new Map([...groupsBody.querySelectorAll('tr[data-name]')]
+      .filter((row) => row.dataset.original !== row.dataset.name)
+      .map((row) => [row.dataset.original.toLowerCase(), row.dataset.name]));
+    if (!renames.size) return;
+    // this window through the view's own copy, which would otherwise overwrite the change
+    const own = [];
+    groups.forEach((group) => {
+      const newName = renames.get(group.name.toLowerCase());
+      if (newName) own.push([group, newName]);
+    });
+    await Promise.all(own.map(async ([group, newName]) => {
+      await groups.rename(group.id, newName);
+      groupNodes[group.id].name.textContent = newName;
+      groupNodes[group.id].input.value = newName;
+    }));
+    const windows = await browser.windows.getAll();
+    await Promise.all(windows.filter(({ id }) => id !== view.windowId).map(async ({ id }) => {
+      const list = await browser.sessions.getWindowValue(id, 'groups');
+      if (!list) return;
+      let changed = false;
+      list.forEach((group) => {
+        const newName = renames.get(group.name.toLowerCase());
+        if (newName) {
+          group.name = newName;
+          changed = true;
+        }
+      });
+      if (changed) await browser.sessions.setWindowValue(id, 'groups', list);
+    }));
+    // views open in other windows reload with the new names (this page doesn't get its own message)
+    browser.runtime.sendMessage({ action: 'groupsChanged' }).catch(() => {});
+  };
+
+  rulesDialog.addEventListener('close', async () => {
     if (rulesDialog.returnValue !== 'save') return;
     // the trailing "new" row is saved too if filled in
     const domainRules = [...rulesBody.rows]
       .map((row) => ({
         pattern: row.querySelector('.rule-pattern').value.trim(),
-        group: row.querySelector('.rule-group').value.trim(),
+        group: row.querySelector('.rule-group').value,
       }))
       .filter((rule) => rule.pattern && rule.group);
-    browser.storage.sync.set({ domainRules });
+    const ruleGroups = readGroups();
+    // renamed first, or re-applying the rules would create groups under the new names
+    await renameOpenGroups().catch(console.error);
+    browser.storage.sync.set({ ruleGroups, domainRules });
   });
   // keyInput's Enter handler would otherwise switch tabs while typing rules
   rulesDialog.addEventListener('keydown', (e) => e.stopPropagation());
@@ -440,6 +614,9 @@ browser.storage.sync.get({
       }
       if (changes.toolbarPosition) {
         setToolbarPosition(changes.toolbarPosition.newValue);
+      }
+      if (changes.ruleGroups) {
+        setRuleGroups(changes.ruleGroups.newValue || []);
       }
     }
   });

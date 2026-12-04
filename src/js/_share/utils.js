@@ -103,3 +103,22 @@ export function matchDomainRule(rules, hostname) {
   });
   return rule && rule.group.trim();
 }
+
+/** Dim group tints; low alpha so they read on both light and dark group backgrounds */
+export const GROUP_COLORS = {
+  red: 'rgba(255, 59, 48, 0.15)',
+  orange: 'rgba(255, 149, 0, 0.15)',
+  yellow: 'rgba(255, 214, 10, 0.15)',
+  green: 'rgba(52, 199, 89, 0.15)',
+  teal: 'rgba(48, 176, 199, 0.15)',
+  blue: 'rgba(10, 132, 255, 0.15)',
+  purple: 'rgba(175, 82, 222, 0.15)',
+  pink: 'rgba(255, 45, 85, 0.15)',
+};
+
+/** Tint of the rule group with this name (case-insensitive), if it has one */
+export function groupColor(ruleGroups, name) {
+  const lower = (name || '').trim().toLowerCase();
+  const group = ruleGroups.find((g) => g.name.toLowerCase() === lower);
+  return group && GROUP_COLORS[group.color];
+}

@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { matchDomainRule } from '../src/js/_share/utils.js'; // eslint-disable-line import/extensions
+import { matchDomainRule, groupColor, GROUP_COLORS } from '../src/js/_share/utils.js'; // eslint-disable-line import/extensions
 
 const rules = [
   { pattern: '*.reddit.com', group: 'reddit' },
@@ -19,3 +19,8 @@ assert.equal(matchDomainRule(rules, '192.168.1.10'), 'lan');
 assert.equal(matchDomainRule(rules, '10.192.168.1'), undefined);
 assert.equal(matchDomainRule(rules, '192x168.1.1'), undefined);
 assert.equal(matchDomainRule(rules, 'www.example.org'), 'ex');
+
+const ruleGroups = [{ name: 'Reddit', color: 'red' }, { name: 'plain', color: '' }];
+assert.equal(groupColor(ruleGroups, 'reddit'), GROUP_COLORS.red);
+assert.equal(groupColor(ruleGroups, 'plain'), undefined);
+assert.equal(groupColor(ruleGroups, 'nope'), undefined);

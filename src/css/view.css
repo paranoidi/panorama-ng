@@ -77,12 +77,32 @@ body.tiling #tiling {
 	color: #0a84ff;
 }
 
-#domainRulesTable th {
+#domainRulesDialog h3 {
+	margin: 0 0 4px;
+}
+
+#domainRulesDialog .rule-columns {
+	display: flex;
+	align-items: flex-start;
+	gap: 24px;
+}
+
+#domainRulesDialog th {
 	text-align: left;
 }
 
-#domainRulesTable button {
+#domainRulesDialog button {
 	cursor: pointer;
+}
+
+#domainRulesTable .rule-handle {
+	padding: 0 6px;
+	cursor: grab;
+	user-select: none;
+}
+
+#domainRulesTable tr.dragging {
+	opacity: 0.4;
 }
 
 #settings {

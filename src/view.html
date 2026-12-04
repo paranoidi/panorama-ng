@@ -34,11 +34,22 @@
 		<dialog id="domainRulesDialog">
 			<form method="dialog">
 				<p id="domainRulesHelp"></p>
-				<table id="domainRulesTable">
-					<thead><tr><th data-i18n="domainRulesDomain"></th><th data-i18n="domainRulesGroup"></th><th data-i18n="domainRulesAction"></th></tr></thead>
-					<tbody></tbody>
-				</table>
-				<datalist id="domainRulesGroupNames"></datalist>
+				<div class="rule-columns">
+					<section>
+						<h3 data-i18n="domainRulesRulesHeading"></h3>
+						<table id="domainRulesTable">
+							<thead><tr><th data-i18n="domainRulesDomain"></th><th data-i18n="domainRulesGroup"></th><th data-i18n="domainRulesAction"></th><th></th></tr></thead>
+							<tbody></tbody>
+						</table>
+					</section>
+					<section>
+						<h3 data-i18n="domainRulesGroupsHeading"></h3>
+						<table id="ruleGroupsTable">
+							<thead><tr><th data-i18n="domainRulesGroup"></th><th data-i18n="domainRulesColor"></th><th data-i18n="domainRulesAction"></th></tr></thead>
+							<tbody></tbody>
+						</table>
+					</section>
+				</div>
 				<p><button value="save">OK</button> <button value="cancel" formnovalidate>Cancel</button></p>
 			</form>
 		</dialog>

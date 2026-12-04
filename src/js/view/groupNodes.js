@@ -1,10 +1,24 @@
 import { getGroupId, forEachTab, getAllTabsInWindow } from './tabs.js';
 import { groupDragOver, groupDrop } from './drag.js';
 import * as groups from './groups.js';
-import { newElement, getPluralForm } from '../_share/utils.js';
+import { newElement, getPluralForm, groupColor } from '../_share/utils.js';
 import { tabNodes, getTabNode } from './tabNodes.js';
 
 export const groupNodes = {};
+
+let ruleGroups = []; // [{ name, color }] from the domain rules dialog
+
+function tintGroupNode(node, name) {
+  node.style.setProperty('--group-tint', groupColor(ruleGroups, name) || 'transparent');
+}
+
+/** Colour every group box after its same-named rule group */
+export function setRuleGroups(list) {
+  ruleGroups = list;
+  groups.forEach((group) => {
+    if (groupNodes[group.id]) tintGroupNode(groupNodes[group.id].group, group.name);
+  });
+}
 
 // primitive mutex to make sure the functions that deal
 // with groups aren't stepping on each other's toes
@@ -512,6 +526,7 @@ export function makeGroupNode(group) {
 
   const inner = newElement('div', { class: 'inner' }, [top, right, bottom, left, topRight, bottomRight, bottomLeft, topLeft, header, content]);
   const node = newElement('div', { class: 'group' }, [inner]);
+  tintGroupNode(node, group.name);
 
   close.addEventListener('click', (event) => {
     event.stopPropagation();
@@ -575,6 +590,7 @@ export function makeGroupNode(group) {
     name.innerHTML = '';
     name.appendChild(document.createTextNode(input.value));
     groups.rename(group.id, input.value);
+    tintGroupNode(node, input.value);
 
     editing = false;
   }, false);

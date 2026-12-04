@@ -17,6 +17,10 @@
 	border-radius: 4px;
 
 	background-color: #ededf0;
+	/* rule group colour, set per node; layered over either theme's background.
+	   The percentage scales the palette's 0.15 alpha: 40% = effective alpha 0.06 */
+	--panorama-tint: color-mix(in srgb, var(--group-tint, transparent) 40%, transparent);
+	background-image: linear-gradient(var(--panorama-tint), var(--panorama-tint));
 	box-shadow: 0 0 1px #fff;
 }
 

@@ -157,7 +157,7 @@
         "message": "Domain rules"
     },
     "domainRulesHelp": {
-        "message": "\"*\" matches anything (e.g. \"192.168.*\"); \"*.example.com\" also matches example.com. The first matching rule wins; its group is created if missing."
+        "message": "Checked top to bottom; the first matching rule wins (drag ☰ to reorder). \"*\" matches anything (e.g. \"192.168.*\"); \"*.example.com\" also matches example.com. The group is created if missing."
     },
     "domainRulesDomain": {
         "message": "Domain"
@@ -173,6 +173,45 @@
     },
     "domainRulesDelete": {
         "message": "Delete"
+    },
+    "domainRulesGroupsHeading": {
+        "message": "Tab groups"
+    },
+    "domainRulesRulesHeading": {
+        "message": "Rules"
+    },
+    "domainRulesColor": {
+        "message": "Color"
+    },
+    "domainRulesNoColor": {
+        "message": "None"
+    },
+    "domainRulesDrag": {
+        "message": "Drag to reorder"
+    },
+    "groupColor_red": {
+        "message": "Red"
+    },
+    "groupColor_orange": {
+        "message": "Orange"
+    },
+    "groupColor_yellow": {
+        "message": "Yellow"
+    },
+    "groupColor_green": {
+        "message": "Green"
+    },
+    "groupColor_teal": {
+        "message": "Teal"
+    },
+    "groupColor_blue": {
+        "message": "Blue"
+    },
+    "groupColor_purple": {
+        "message": "Purple"
+    },
+    "groupColor_pink": {
+        "message": "Pink"
     },
     "tabMovedTitle": {
         "message": "Tab moved to \"$GROUP$\"",

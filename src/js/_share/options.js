@@ -2,7 +2,8 @@ export const defaultOptions = (() => {
   const majorVersion = parseInt(browser.runtime.getManifest().version, 10);
   let options = {
     toolbarPosition: 'top',
-    domainRules: [], // [{ pattern, group }]
+    domainRules: [], // [{ pattern, group }], first match wins
+    ruleGroups: [], // [{ name, color }], color is a GROUP_COLORS key or ''
     shortcut: {
       'activate-next-group': {
         disabled: false,
