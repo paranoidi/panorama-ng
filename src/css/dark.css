@@ -53,6 +53,7 @@ body.theme-dark {
 }
 
 .theme-dark .group .header .name {
+	background-color: var(--badge-tint, rgba(249, 249, 250, 0.2));
 	color: #b1b1b3;
 }
 

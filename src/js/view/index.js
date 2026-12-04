@@ -13,7 +13,7 @@ import {
 import * as groups from './groups.js';
 import { loadOptions } from '../_share/options.js';
 import {
-  newElement, groupColor, sameName, GROUP_COLORS,
+  newElement, groupColor, setGroupTint, sameName, GROUP_COLORS,
 } from '../_share/utils.js';
 
 const view = {
@@ -277,10 +277,10 @@ async function initView() {
   const paint = () => {
     const list = readGroups();
     groupsBody.querySelectorAll('tr[data-name]').forEach((row) => {
-      row.style.backgroundColor = GROUP_COLORS[row.querySelector('.group-color').value] || '';
+      setGroupTint(row, GROUP_COLORS[row.querySelector('.group-color').value]);
     });
     rulesBody.querySelectorAll('tr.rule').forEach((row) => {
-      row.style.backgroundColor = groupColor(list, row.querySelector('.rule-group').value) || '';
+      setGroupTint(row, groupColor(list, row.querySelector('.rule-group').value));
     });
   };
 
@@ -294,8 +294,8 @@ async function initView() {
   const groupRow = ({ name, color = '' }) => {
     const colorSelect = newElement('select', { class: 'group-color' }, [
       newElement('option', { value: '', content: i18n('domainRulesNoColor') }),
-      ...Object.entries(GROUP_COLORS).map(([key, rgba]) => newElement('option', {
-        value: key, content: i18n(`groupColor_${key}`), style: `background-color: ${rgba}`,
+      ...Object.entries(GROUP_COLORS).map(([key, rgb]) => newElement('option', {
+        value: key, content: i18n(`groupColor_${key}`), style: `--group-tint: ${rgb}`,
       })),
     ]);
     colorSelect.value = color in GROUP_COLORS ? color : '';

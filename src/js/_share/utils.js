@@ -107,17 +107,23 @@ export function matchDomainRule(rules, hostname, pathname = '/') {
   return rule && rule.group.trim();
 }
 
-/** Dim group tints; low alpha so they read on both light and dark group backgrounds */
+/** Group colours, opaque; CSS dims them per use from --group-tint (see setGroupTint) */
 export const GROUP_COLORS = {
-  red: 'rgba(255, 59, 48, 0.15)',
-  orange: 'rgba(255, 149, 0, 0.15)',
-  yellow: 'rgba(255, 214, 10, 0.15)',
-  green: 'rgba(52, 199, 89, 0.15)',
-  teal: 'rgba(48, 176, 199, 0.15)',
-  blue: 'rgba(10, 132, 255, 0.15)',
-  purple: 'rgba(175, 82, 222, 0.15)',
-  pink: 'rgba(255, 45, 85, 0.15)',
+  red: 'rgb(255, 59, 48)',
+  orange: 'rgb(255, 149, 0)',
+  yellow: 'rgb(255, 214, 10)',
+  green: 'rgb(52, 199, 89)',
+  teal: 'rgb(48, 176, 199)',
+  blue: 'rgb(10, 132, 255)',
+  purple: 'rgb(175, 82, 222)',
+  pink: 'rgb(255, 45, 85)',
 };
+
+/** Expose a group colour to CSS as --group-tint; none removes it so CSS fallbacks apply */
+export function setGroupTint(element, color) {
+  if (color) element.style.setProperty('--group-tint', color);
+  else element.style.removeProperty('--group-tint');
+}
 
 /** Group names match case-insensitively, ignoring surrounding spaces */
 export function sameName(a, b) {

@@ -87,6 +87,12 @@ body.tiling #tiling {
 	gap: 24px;
 }
 
+/* dialog rows and colour options: group colour at 15% */
+#domainRulesDialog tr,
+#domainRulesDialog option {
+	background-color: color-mix(in srgb, var(--group-tint, transparent) 15%, transparent);
+}
+
 #domainRulesDialog th {
 	text-align: left;
 }

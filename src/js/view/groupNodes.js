@@ -1,7 +1,9 @@
 import { getGroupId, forEachTab, getAllTabsInWindow } from './tabs.js';
 import { groupDragOver, groupDrop } from './drag.js';
 import * as groups from './groups.js';
-import { newElement, getPluralForm, groupColor } from '../_share/utils.js';
+import {
+  newElement, getPluralForm, groupColor, setGroupTint,
+} from '../_share/utils.js';
 import { tabNodes, getTabNode } from './tabNodes.js';
 
 export const groupNodes = {};
@@ -9,7 +11,7 @@ export const groupNodes = {};
 let ruleGroups = []; // [{ name, color }] from the domain rules dialog
 
 function tintGroupNode(node, name) {
-  node.style.setProperty('--group-tint', groupColor(ruleGroups, name) || 'transparent');
+  setGroupTint(node, groupColor(ruleGroups, name));
 }
 
 /** Colour every group box after its same-named rule group */
