@@ -15,8 +15,9 @@ function tintGroupNode(node, name) {
 /** Colour every group box after its same-named rule group */
 export function setRuleGroups(list) {
   ruleGroups = list;
-  groups.forEach((group) => {
-    if (groupNodes[group.id]) tintGroupNode(groupNodes[group.id].group, group.name);
+  // safe before initGroupNodes: there are no boxes yet, makeGroupNode tints them
+  Object.values(groupNodes).forEach(({ group, name }) => {
+    if (name) tintGroupNode(group, name.textContent);
   });
 }
 

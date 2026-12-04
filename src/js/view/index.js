@@ -3,7 +3,7 @@ import {
   tabMoved, groupDragOver, outsideDrop, createDragIndicator, createNewGroupDrop,
 } from './drag.js';
 import {
-  groupNodes, initGroupNodes, makeGroupNode, setRuleGroups,
+  initGroupNodes, makeGroupNode, setRuleGroups,
   fillGroupNodes, insertTab, resizeGroups, raiseGroup, updateGroupFit, relayout,
 } from './groupNodes.js';
 import {
@@ -12,7 +12,9 @@ import {
 } from './tabNodes.js';
 import * as groups from './groups.js';
 import { loadOptions } from '../_share/options.js';
-import { newElement, groupColor, GROUP_COLORS } from '../_share/utils.js';
+import {
+  newElement, groupColor, sameName, GROUP_COLORS,
+} from '../_share/utils.js';
 
 const view = {
   windowId: -1,
@@ -229,7 +231,6 @@ async function initView() {
   // init Nodes
   await initTabNodes(view.tabId);
   await initGroupNodes(view.groupsNode);
-  setRuleGroups((await loadOptions()).ruleGroups);
 
   // restore the window's saved layout (free-form if never chosen)
   const layoutMode = await browser.sessions.getWindowValue(view.windowId, 'layoutMode');
@@ -268,7 +269,6 @@ async function initView() {
   document.getElementById('domainRulesHelp').textContent = i18n('domainRulesHelp');
   rulesDialog.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = i18n(el.dataset.i18n); });
 
-  const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
   const readGroups = () => [...groupsBody.querySelectorAll('tr[data-name]')]
     .map((row) => ({ name: row.dataset.name, color: row.querySelector('.group-color').value }));
   const iconButton = (title, content) => newElement('button', { type: 'button', title: i18n(title), content });
@@ -277,7 +277,7 @@ async function initView() {
   const paint = () => {
     const list = readGroups();
     groupsBody.querySelectorAll('tr[data-name]').forEach((row) => {
-      row.style.backgroundColor = groupColor(list, row.dataset.name) || '';
+      row.style.backgroundColor = GROUP_COLORS[row.querySelector('.group-color').value] || '';
     });
     rulesBody.querySelectorAll('tr.rule').forEach((row) => {
       row.style.backgroundColor = groupColor(list, row.querySelector('.rule-group').value) || '';
@@ -325,11 +325,6 @@ async function initView() {
       });
       paint();
     });
-    nameInput.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
-      e.preventDefault(); // commit the rename instead of saving and closing the dialog
-      nameInput.blur();
-    });
     // its rules go too; Cancel brings both back
     del.addEventListener('click', () => {
       row.remove();
@@ -345,7 +340,7 @@ async function initView() {
   const groupAddRow = () => {
     const input = newElement('input', { placeholder: 'reddit' });
     const add = iconButton('domainRulesAdd', '＋');
-    const row = newElement('tr', {}, [
+    const row = newElement('tr', { class: 'add-row' }, [
       newElement('td', {}, [input]), newElement('td', {}), newElement('td', {}, [add]),
     ]);
     const addGroup = () => {
@@ -358,11 +353,6 @@ async function initView() {
       input.focus();
     };
     add.addEventListener('click', addGroup);
-    input.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
-      e.preventDefault(); // Enter would submit the form, i.e. save and close
-      addGroup();
-    });
     return row;
   };
 
@@ -376,28 +366,28 @@ async function initView() {
     fillGroupSelect(select, group);
     select.addEventListener('change', paint);
     const button = iconButton(isNew ? 'domainRulesAdd' : 'domainRulesDelete', isNew ? '＋' : '🗑');
+    // only the handle is draggable, so the input keeps text selection
     const handle = isNew
       ? newElement('td', {})
-      : newElement('td', { class: 'rule-handle', title: i18n('domainRulesDrag'), content: '☰' });
-    const row = newElement('tr', { class: isNew ? 'rule-new' : 'rule' }, [
+      : newElement('td', {
+        class: 'rule-handle', title: i18n('domainRulesDrag'), content: '☰', draggable: 'true',
+      });
+    const row = newElement('tr', { class: isNew ? 'add-row' : 'rule' }, [
       newElement('td', {}, [input]),
       newElement('td', {}, [select]),
       newElement('td', {}, [button]),
       handle,
     ]);
     if (!isNew) {
-      // only draggable from the handle, so the input keeps text selection
-      handle.addEventListener('mousedown', () => { row.draggable = true; });
-      handle.addEventListener('mouseup', () => { row.draggable = false; });
-      row.addEventListener('dragstart', (e) => {
+      handle.addEventListener('dragstart', (e) => {
         draggedRule = row;
         e.dataTransfer.effectAllowed = 'move';
         e.dataTransfer.setData('text/plain', '');
+        e.dataTransfer.setDragImage(row, 0, 0);
         row.classList.add('dragging');
       });
-      row.addEventListener('dragend', () => {
+      handle.addEventListener('dragend', () => {
         draggedRule = null;
-        row.draggable = false;
         row.classList.remove('dragging');
       });
     }
@@ -446,42 +436,6 @@ async function initView() {
     paint();
     rulesDialog.showModal();
   }, false);
-  // Groups renamed in the dialog: rename same-named groups in every window, so rules keep
-  // matching them instead of creating new ones
-  const renameOpenGroups = async () => {
-    const renames = new Map([...groupsBody.querySelectorAll('tr[data-name]')]
-      .filter((row) => row.dataset.original !== row.dataset.name)
-      .map((row) => [row.dataset.original.toLowerCase(), row.dataset.name]));
-    if (!renames.size) return;
-    // this window through the view's own copy, which would otherwise overwrite the change
-    const own = [];
-    groups.forEach((group) => {
-      const newName = renames.get(group.name.toLowerCase());
-      if (newName) own.push([group, newName]);
-    });
-    await Promise.all(own.map(async ([group, newName]) => {
-      await groups.rename(group.id, newName);
-      groupNodes[group.id].name.textContent = newName;
-      groupNodes[group.id].input.value = newName;
-    }));
-    const windows = await browser.windows.getAll();
-    await Promise.all(windows.filter(({ id }) => id !== view.windowId).map(async ({ id }) => {
-      const list = await browser.sessions.getWindowValue(id, 'groups');
-      if (!list) return;
-      let changed = false;
-      list.forEach((group) => {
-        const newName = renames.get(group.name.toLowerCase());
-        if (newName) {
-          group.name = newName;
-          changed = true;
-        }
-      });
-      if (changed) await browser.sessions.setWindowValue(id, 'groups', list);
-    }));
-    // views open in other windows reload with the new names (this page doesn't get its own message)
-    browser.runtime.sendMessage({ action: 'groupsChanged' }).catch(() => {});
-  };
-
   rulesDialog.addEventListener('close', async () => {
     if (rulesDialog.returnValue !== 'save') return;
     // the trailing "new" row is saved too if filled in
@@ -492,12 +446,26 @@ async function initView() {
       }))
       .filter((rule) => rule.pattern && rule.group);
     const ruleGroups = readGroups();
-    // renamed first, or re-applying the rules would create groups under the new names
-    await renameOpenGroups().catch(console.error);
+    // groups renamed here: the background renames the open ones in every window, before the
+    // saved rules are re-applied, or those would create groups under the new names
+    const renames = [...groupsBody.querySelectorAll('tr[data-name]')]
+      .filter((row) => row.dataset.original !== row.dataset.name)
+      .map((row) => [row.dataset.original, row.dataset.name]);
+    if (renames.length) {
+      await browser.runtime.sendMessage({ action: 'renameGroups', renames }).catch(console.error);
+    }
     browser.storage.sync.set({ ruleGroups, domainRules });
   });
-  // keyInput's Enter handler would otherwise switch tabs while typing rules
-  rulesDialog.addEventListener('keydown', (e) => e.stopPropagation());
+  rulesDialog.addEventListener('keydown', (e) => {
+    // keyInput's Enter handler would otherwise switch tabs while typing rules
+    e.stopPropagation();
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    // Enter would submit the form (save and close): add in the add rows, else commit the edit
+    e.preventDefault();
+    const row = e.target.closest('tr');
+    if (row.classList.contains('add-row')) row.querySelector('button').click();
+    else e.target.blur();
+  });
 
   // Listen for search input
   document.getElementById('tab-search').addEventListener('input', (e) => setSearchQuery(e.target.value));
@@ -592,6 +560,7 @@ browser.storage.sync.get({
   useDarkTheme: false,
   theme: 'light',
   toolbarPosition: 'top',
+  ruleGroups: [],
 }).then((options) => {
   /*
      * Migrate legacy theme setting
@@ -606,6 +575,7 @@ browser.storage.sync.get({
   }
   setTheme(options.theme);
   setToolbarPosition(options.toolbarPosition);
+  setRuleGroups(options.ruleGroups);
 
   browser.storage.onChanged.addListener((changes, area) => {
     if (area === 'sync') {
